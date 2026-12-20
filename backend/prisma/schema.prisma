@@ -1,0 +1,197 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlserver"
+  url      = env("DATABASE_URL")
+}
+
+model Almacen {
+  id          Int      @id @default(autoincrement())
+  nombre      String   @unique @db.NVarChar(150)
+  esPrincipal Boolean  @default(false)
+  activo      Boolean  @default(true)
+  creadoEn    DateTime @default(now())
+
+  usuarios              Usuario[]
+  inventario            Inventario[]
+  ordenesCompra         OrdenCompra[]
+  reqSolicitados        Requerimiento[] @relation("Solicitante")
+  reqAtendidos          Requerimiento[] @relation("Origen")
+}
+
+model Usuario {
+  id           Int      @id @default(autoincrement())
+  nombre       String
+  correo       String   @unique @db.NVarChar(150)
+  passwordHash String
+  rol          String   @db.NVarChar(20) // ALMACENERO | COORDINADOR | ADMINISTRADOR
+  activo       Boolean  @default(true)
+  almacenId    Int
+  creadoEn     DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  almacen        Almacen         @relation(fields: [almacenId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ordenes        OrdenCompra[]
+  requerimientos Requerimiento[]
+  notas          NotaEntrada[]
+  guias          GuiaRemision[]
+  acciones       HistorialAccion[]
+
+  @@index([rol])
+}
+
+model Proveedor {
+  id      Int     @id @default(autoincrement())
+  nombre  String  @unique @db.NVarChar(150)
+  ruc     String  @unique @db.NVarChar(20)
+  activo  Boolean @default(true)
+  ordenes OrdenCompra[]
+}
+
+model Producto {
+  id        Int     @id @default(autoincrement())
+  codigo    String  @unique @db.NVarChar(30)
+  nombre    String
+  unidad    String
+  activo    Boolean @default(true)
+
+  inventario Inventario[]
+  itemsOC    OrdenCompraItem[]
+  itemsReq   RequerimientoItem[]
+}
+
+model Inventario {
+  id          Int @id @default(autoincrement())
+  productoId  Int
+  almacenId   Int
+  stock       Int @default(0)
+  stockMinimo Int @default(0)
+
+  producto Producto @relation(fields: [productoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  almacen  Almacen  @relation(fields: [almacenId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([productoId, almacenId])
+  @@index([almacenId])
+}
+
+model OrdenCompra {
+  id            Int      @id @default(autoincrement())
+  codigo        String   @unique @db.NVarChar(30)
+  proveedorId   Int
+  almacenId     Int
+  creadoPorId   Int
+  condiciones   String?
+  estado        String   @default("REGISTRADO") @db.NVarChar(20) // REGISTRADO | REVISADO | APROBADO | OBSERVADO | RECHAZADO
+  observacion   String?
+  total         Decimal  @db.Decimal(12, 2)
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  proveedor Proveedor @relation(fields: [proveedorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  almacen   Almacen   @relation(fields: [almacenId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  creadoPor Usuario   @relation(fields: [creadoPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  items     OrdenCompraItem[]
+  nota      NotaEntrada?
+
+  @@index([estado])
+}
+
+model OrdenCompraItem {
+  id             Int     @id @default(autoincrement())
+  ordenId        Int
+  productoId     Int
+  cantidad       Int
+  precioUnitario Decimal @db.Decimal(12, 2)
+
+  orden    OrdenCompra @relation(fields: [ordenId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  producto Producto    @relation(fields: [productoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([ordenId, productoId])
+}
+
+model Requerimiento {
+  id                 Int       @id @default(autoincrement())
+  codigo             String    @unique @db.NVarChar(30)
+  almacenSolicitanteId Int
+  almacenOrigenId    Int
+  creadoPorId        Int
+  prioridad          String    @default("MEDIA") @db.NVarChar(10) // BAJA | MEDIA | ALTA
+  motivo             String?
+  estado             String    @default("REGISTRADO") @db.NVarChar(20)
+  observacion        String?
+  creadoEn           DateTime  @default(now())
+  actualizadoEn      DateTime  @updatedAt
+
+  solicitante Almacen @relation("Solicitante", fields: [almacenSolicitanteId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  origen      Almacen @relation("Origen", fields: [almacenOrigenId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  creadoPor   Usuario @relation(fields: [creadoPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  items       RequerimientoItem[]
+  guia        GuiaRemision?
+
+  @@index([estado])
+}
+
+model RequerimientoItem {
+  id            Int @id @default(autoincrement())
+  requerimientoId Int
+  productoId    Int
+  cantidad      Int
+
+  requerimiento Requerimiento @relation(fields: [requerimientoId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  producto      Producto      @relation(fields: [productoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([requerimientoId, productoId])
+}
+
+model NotaEntrada {
+  id          Int      @id @default(autoincrement())
+  codigo      String   @unique @db.NVarChar(30)
+  ordenId     Int      @unique
+  creadoPorId Int
+  creadoEn    DateTime @default(now())
+
+  orden     OrdenCompra @relation(fields: [ordenId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  creadoPor Usuario     @relation(fields: [creadoPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model GuiaRemision {
+  id              Int      @id @default(autoincrement())
+  codigo          String   @unique @db.NVarChar(30)
+  requerimientoId Int      @unique
+  creadoPorId     Int
+  transportista   String
+  fechaTraslado   DateTime
+  creadoEn        DateTime @default(now())
+
+  requerimiento Requerimiento @relation(fields: [requerimientoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  creadoPor     Usuario       @relation(fields: [creadoPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+// CU-18: trazabilidad de cada acción sobre un documento
+model HistorialAccion {
+  id              Int           @id @default(autoincrement())
+  tipo            String        @db.NVarChar(20) // ORDEN_COMPRA | REQUERIMIENTO | NOTA_ENTRADA | GUIA
+  documentoCodigo String @db.NVarChar(30)
+  accion          String
+  detalle         String?
+  estadoResultante String? @db.NVarChar(20)
+  usuarioId       Int
+  creadoEn        DateTime      @default(now())
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([documentoCodigo])
+  @@index([creadoEn])
+}
+
+// CU-21: correos de notificación (Servidor de Correo simulado)
+model Notificacion {
+  id           Int      @id @default(autoincrement())
+  destinatario String
+  asunto       String
+  mensaje      String
+  enviado      Boolean  @default(true)
+  creadoEn     DateTime @default(now())
+}
